@@ -1,0 +1,83 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: messaging-system
+
+  datasource:
+    url: jdbc:postgresql://localhost:5432/messaging
+    username: messaging
+    password: messaging
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        jdbc.time_zone: UTC
+
+  # ---- Redis (presence store) ----
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2s
+      lettuce:
+        pool:
+          max-active: 16
+          max-idle: 8
+
+  # ---- Kafka (native Spring Kafka) ----
+  kafka:
+    bootstrap-servers: localhost:9092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+        retries: 2147483647
+    consumer:
+      group-id: chat-consumer
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      properties:
+        spring.json.trusted.packages: "com.example.messaging.*"
+        isolation.level: read_committed
+    listener:
+      ack-mode: MANUAL_IMMEDIATE
+      concurrency: 3
+
+  # ---- Spring Cloud Stream (optional alternative to @KafkaListener) ----
+  cloud:
+    function:
+      definition: chatMessageConsumer
+    stream:
+      bindings:
+        chatMessageConsumer-in-0:
+          destination: chat-messages
+          group: chat-consumer
+          consumer:
+            max-attempts: 3
+      kafka:
+        binder:
+          brokers: localhost:9092
+          auto-create-topics: true
+        bindings:
+          chatMessageConsumer-in-0:
+            consumer:
+              enable-dlq: true
+              dlq-name: chat-messages.DLQ
+
+app:
+  kafka:
+    topics:
+      chat-messages: chat-messages
+  presence:
+    ttl-seconds: 60
+    key-prefix: "presence:user:"
